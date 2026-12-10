@@ -19,6 +19,7 @@ var lbl: Label
 var mesh_cache := {}
 var monsters: Array = []
 var frames := 0
+var roofs: Array = []   # {node, inv, box}
 
 func _ready() -> void:
 	if OS.has_environment("L2_POS"):
@@ -123,6 +124,16 @@ func _get_mesh(path: String) -> Mesh:
 		var mi := _find_mesh(inst)
 		if mi:
 			m = mi.mesh
+			var nm := path.get_file()
+			if nm.begins_with("Light") or nm.begins_with("FireLight") or nm.begins_with("Bonfire"):
+				for i in range(m.get_surface_count()):
+					var mt = m.surface_get_material(i)
+					if mt is BaseMaterial3D:
+						mt = mt.duplicate()
+						mt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+						mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+						mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+						m.surface_set_material(i, mt)
 		inst.free()
 	mesh_cache[path] = m
 	return m
@@ -139,7 +150,13 @@ func _find_mesh(n: Node) -> MeshInstance3D:
 func _objects() -> void:
 	var lay = JSON.parse_string(FileAccess.get_file_as_string(DIR + "layout.json"))
 	var groups := {}
+	var roofset: Array = lay.get("roofs", [])
 	for o in lay["objects"]:
+		if o[0] == "PoseBox01":
+			continue   # caja auxiliar de poses, no se dibuja
+		if roofset.has(o[0]):
+			_add_house(o)
+			continue
 		var k := "%s|%d|%d" % [o[0], int(o[1] / 32.0), int(o[3] / 32.0)]
 		if not groups.has(k):
 			groups[k] = []
@@ -226,6 +243,7 @@ func _process(dt: float) -> void:
 				break
 		yaw = lerp_angle(yaw, atan2(-v.x, -v.y), 0.25)
 	pos.y = _h(pos.x, -pos.z)
+	_update_roofs()
 	player.position = pos
 	player.rotation.y = yaw + PI
 	cam.position = pos + Vector3(0, zoom * 0.9, zoom * 0.65)
@@ -236,3 +254,30 @@ func _process(dt: float) -> void:
 	if OS.has_environment("MU_SHOT") and frames == 40:
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("MU_SHOT") + "/shot.png")
 		get_tree().quit()
+
+func _add_house(o: Array) -> void:
+	var r: Array = o[4]
+	var b := Basis(Vector3(r[0], r[3], r[6]), Vector3(r[1], r[4], r[7]), Vector3(r[2], r[5], r[8])).scaled(Vector3.ONE * float(o[5]))
+	var t := Transform3D(b, Vector3(o[1], o[2], o[3]))
+	var m := _get_mesh(DIR + "mesh/" + String(o[0]) + ".gltf")
+	var mr := _get_mesh(DIR + "mesh/" + String(o[0]) + "_roof.gltf")
+	if m == null:
+		return
+	var body := MeshInstance3D.new()
+	body.mesh = m
+	body.transform = t
+	body.visibility_range_end = 110.0
+	add_child(body)
+	if mr:
+		var roof := MeshInstance3D.new()
+		roof.mesh = mr
+		roof.transform = t
+		roof.visibility_range_end = 110.0
+		add_child(roof)
+		var bb := m.get_aabb().merge(mr.get_aabb())
+		roofs.append({"node": roof, "inv": t.affine_inverse(), "box": bb.grow(-0.25)})
+
+func _update_roofs() -> void:
+	for h in roofs:
+		var lp: Vector3 = h["inv"] * (pos + Vector3(0, 0.9, 0))
+		h["node"].visible = not (h["box"] as AABB).has_point(lp)

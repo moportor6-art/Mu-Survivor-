@@ -88,10 +88,19 @@ for i in range(cnt):
     Rg = Cm @ R @ Cm.T
     objs.append([n, round(x * 0.01, 3), round(z * 0.01, 3), round(-y * 0.01, 3), [round(float(v), 5) for v in Rg.flatten()], round(sc, 3)]); keys.add(n)
 print(cnt, "objetos;", len(objs), "colocados; tipos sin modelo:", miss)
-ok = 0
+ROOFS = set(); ok = 0
 for k in sorted(keys):
     b = M.parse_bmd(D + "Object1/" + IDX["Object1"][k.lower() + ".bmd"])
-    if write_gltf(k, M.mesh_posed(b)): ok += 1
+    parts = M.mesh_posed(b)
+    if k.startswith(("House0", "Tent")):
+        low, high = [], []
+        for tex, pos, nrm, uv in parts:
+            ymin = pos.reshape(-1, 3, 3)[:, :, 1].min(1)
+            r = np.repeat(ymin >= 2.0, 3)
+            low.append((tex, pos[~r], nrm[~r], uv[~r])); high.append((tex, pos[r], nrm[r], uv[r]))
+        if any(len(p[1]) for p in high):
+            write_gltf(k + "_roof", high); ROOFS.add(k); parts = low
+    if write_gltf(k, parts): ok += 1
 print(ok, "mallas")
 # --- terreno ---
 h = open(D + "World1/" + IDX["World1"]["terrainheight.ozb"], "rb").read()
@@ -123,4 +132,4 @@ Image.fromarray(img.astype(np.uint8)).save(OUT + "ground.jpg", quality=85)
 (H * 1.5 * 0.01).astype(np.float32).tofile(OUT + "height.f32")
 open(OUT + "attr.u8", "wb").write(A.tobytes())
 print("tiles usados L1:", sorted(set(L1.flatten().tolist())), "L2:", sorted(set(L2.flatten().tolist()))[:20], "alt", H.min(), H.max())
-json.dump({"objects": objs, "size": 256, "cell": 1.0, "hscale": 0.015}, open(OUT + "layout.json", "w"))
+json.dump({"roofs": sorted(ROOFS), "objects": objs, "size": 256, "cell": 1.0, "hscale": 0.015}, open(OUT + "layout.json", "w"))
