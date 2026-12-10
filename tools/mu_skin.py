@@ -45,14 +45,16 @@ class Skinned:
             (nodes[0]["children"] if not (0 <= p < nb) else nodes[1 + p].setdefault("children", [])).append(1 + i)
         # animaciones
         anims = []
-        for name, (act, fps) in actions.items():
+        for name, spec in actions.items():
+            act, fps = spec[0], spec[1]; loop = len(spec) > 2 and spec[2]
             nk = skel["acts"][act] if act < len(skel["acts"]) else 1
-            times = np.arange(nk, dtype=np.float32) / float(fps)
+            nt = nk + (1 if loop and nk > 1 else 0)   # cierra el ciclo: ultimo fotograma = primero
+            times = np.arange(nt, dtype=np.float32) / float(fps)
             ti = add(times, "SCALAR"); ch = []; sm = []
             for i, b in enumerate(bones):
                 tr = []; rt = []
-                for k in range(nk):
-                    t, q = bone_local(b, act, k, scale); tr.append(t); rt.append(q)
+                for k in range(nt):
+                    t, q = bone_local(b, act, k % nk, scale); tr.append(t); rt.append(q)
                 sm.append({"input": ti, "output": add(np.array(tr, np.float32), "VEC3"), "interpolation": "LINEAR"}); ch.append({"sampler": len(sm) - 1, "target": {"node": 1 + i, "path": "translation"}})
                 sm.append({"input": ti, "output": add(np.array(rt, np.float32), "VEC4"), "interpolation": "LINEAR"}); ch.append({"sampler": len(sm) - 1, "target": {"node": 1 + i, "path": "rotation"}})
             anims.append({"name": name, "samplers": sm, "channels": ch})

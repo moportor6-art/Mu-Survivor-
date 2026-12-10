@@ -50,6 +50,7 @@ var bar_xp: ProgressBar
 var lbl: Label
 var bar_boss: ProgressBar
 var panel: Control
+var hint: Label
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -83,6 +84,15 @@ func _ready() -> void:
 	b.pressed.connect(_show_class_select)
 	root.add_child(b)
 	root.get_child(root.get_child_count() - 1).name = "BtnCazar"
+	hint = Label.new()
+	hint.text = "Pulsa «Cazar» (arriba a la derecha) para pelear"
+	hint.position = Vector2(320, 640)
+	hint.size = Vector2(640, 40)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_font_size_override("font_size", 24)
+	hint.add_theme_color_override("font_outline_color", Color.BLACK)
+	hint.add_theme_constant_override("outline_size", 6)
+	root.add_child(hint)
 	_show_hud(false)
 	if OS.has_environment("MU_HUNT"):
 		start(int(OS.get_environment("MU_HUNT")))
@@ -107,6 +117,8 @@ func _show_hud(on: bool) -> void:
 	bar_hp.visible = on
 	bar_xp.visible = on
 	lbl.visible = on
+	if hint:
+		hint.visible = not on
 	root.get_node("BtnCazar").visible = not on
 
 # --- selección de clase ---
@@ -314,7 +326,7 @@ func _add_foe(file: int, p: Vector3, size: float, hpv: float, dmg: float, spd: f
 	if ps == null:
 		ps = _load(1)
 	var n: Node3D = ps.instantiate()
-	var sc := 1.6 * size
+	var sc := 0.75 * size
 	n.scale = Vector3.ONE * sc
 	n.position = Vector3(p.x, lor._h(p.x, -p.z), p.z)
 	lor.add_child(n)
@@ -322,7 +334,7 @@ func _add_foe(file: int, p: Vector3, size: float, hpv: float, dmg: float, spd: f
 	_loop_anims(ap)
 	if ap:
 		ap.play("walk")
-	var f := {"node": n, "ap": ap, "hp": hpv, "mhp": hpv, "dmg": dmg, "spd": spd, "xp": xpv, "dead": false, "dt": 0.0, "hit": 0.0, "atk": 0.0, "r": 0.9 * size, "boss": false, "size": size}
+	var f := {"sc": sc, "node": n, "ap": ap, "hp": hpv, "mhp": hpv, "dmg": dmg, "spd": spd, "xp": xpv, "dead": false, "dt": 0.0, "hit": 0.0, "atk": 0.0, "r": 0.9 * size, "boss": false, "size": size}
 	foes.append(f)
 	return f
 
@@ -358,7 +370,7 @@ func _dmg_at(f: Dictionary, amount: float) -> void:
 	if f["dead"]:
 		return
 	f["hp"] -= amount
-	f["hit"] = 0.12
+	f["hit"] = 0.14
 	_float_text(f["node"].position + Vector3(0, 2.2 * f["size"], 0), str(int(amount)))
 	if f["hp"] <= 0.0:
 		f["dead"] = true
@@ -429,7 +441,7 @@ func _weapons(dt: float) -> void:
 					if d.length() < rng_ + f["r"] and d.normalized().dot(Vector3(fwd.x, 0, fwd.z)) > 0.2:
 						_dmg_at(f, dmg)
 						f["node"].position += d.normalized() * 0.5
-				_flash(lor.pos + fwd * 1.4, 0.8, Color(1, 0.8, 0.3, 0.6), 0.25)
+				_slash(Vector3(fwd.x, 0, fwd.z), rng_, Color(1.0, 0.85, 0.35) if k == "strike" else Color(1.0, 0.6, 0.3))
 			"bolt", "arrow":
 				var near := _nearest(16.0)
 				if near.is_empty():
@@ -462,6 +474,46 @@ func _weapons(dt: float) -> void:
 				for f in foes:
 					if not f["dead"] and (f["node"].position - lor.pos).length() < rr + f["r"]:
 						_dmg_at(f, (4.0 + 2.0 * lv) * dmg_mult)
+
+var slash_tex: ImageTexture
+
+func _slash_texture() -> ImageTexture:
+	if slash_tex:
+		return slash_tex
+	var n := 128
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var dx := (x + 0.5) / n * 2.0 - 1.0
+			var dy := (y + 0.5) / n * 2.0 - 1.0
+			var r := sqrt(dx * dx + dy * dy)
+			var a := atan2(dx, -dy)   # 0 = hacia adelante (arriba en la imagen)
+			var arc := clampf(1.0 - absf(a) / 1.25, 0.0, 1.0)
+			var ring := clampf(1.0 - absf(r - 0.78) / 0.22, 0.0, 1.0)
+			var al := arc * ring
+			img.set_pixel(x, y, Color(1, 1, 1, al * al * 1.4))
+	slash_tex = ImageTexture.create_from_image(img)
+	return slash_tex
+
+func _slash(fwd: Vector3, rr: float, col: Color) -> void:
+	var m := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(rr * 2.0, rr * 2.0)
+	q.orientation = PlaneMesh.FACE_Y
+	m.mesh = q
+	var mt := StandardMaterial3D.new()
+	mt.albedo_texture = _slash_texture()
+	mt.albedo_color = col
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mt.no_depth_test = true
+	m.material_override = mt
+	m.position = Vector3(lor.pos.x, lor.pos.y + 1.0, lor.pos.z)
+	m.rotation.y = atan2(-fwd.x, -fwd.z)
+	lor.add_child(m)
+	fx.append({"node": m, "t": 0.35, "grow": 1.0})
 
 func _flash(p: Vector3, r: float, c: Color, life: float) -> void:
 	var m := MeshInstance3D.new()
@@ -528,6 +580,8 @@ func _foes(dt: float) -> void:
 				n.queue_free()
 				foes.erase(f)
 			continue
+		f["hit"] = maxf(0.0, f["hit"] - dt)
+		n.scale = Vector3.ONE * f["sc"] * (1.0 + (0.18 if f["hit"] > 0.0 else 0.0))
 		var to := pp - n.position
 		to.y = 0.0
 		var d := to.length()

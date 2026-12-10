@@ -1,3 +1,3 @@
-Combate survivor: boton Cazar, elige entre 7 clases con habilidades propias (Energy Ball, Tajo, Flechas, Fire Burst, Aura, Punetazos).
-Personajes y monstruos animados (caminar, atacar, morir) con armas en la mano.
-Oleadas de monstruos de Lorencia, niveles con mejoras a elegir y jefe a los 5 minutos.
+Arreglada la animacion de caminar (ya no se reinicia en cada ciclo).
+Efecto de tajo visible, los monstruos se agrandan al recibir dano, y tamanos de monstruos ajustados.
+Aviso en pantalla para pulsar Cazar y empezar a pelear.
