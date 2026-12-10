@@ -1,7 +1,7 @@
 extends Node3D
 ## Lorencia (Mu 0.99b) en 3D: terreno, ~2.900 objetos, jugador y monstruos de muestra.
 const DIR := "res://assets/lorencia/"
-const CH := "res://assets/chars/"
+const CH := "res://assets/mu_chars/"
 const N := 256
 const BLOCK := 4 | 8
 const Opts_ = preload("res://scripts/Opts.gd")
@@ -41,6 +41,8 @@ func _ready() -> void:
 	_player()
 	_monsters()
 	_hud()
+	surv = preload("res://scripts/Survivor.gd").new()
+	add_child(surv)
 	pos.y = _h(pos.x, -pos.z)
 
 func _env() -> void:
@@ -191,31 +193,64 @@ func _objects() -> void:
 		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(inst)
 
+var cls_n := 2
+var pl_ap: AnimationPlayer
+var anim_lock := 0.0
+var cur_anim := ""
+var surv: Node
+
 func _player() -> void:
 	player = Node3D.new()
 	add_child(player)
-	var m := _get_mesh(CH + "mesh/class01.gltf")
-	if m:
-		var mi := MeshInstance3D.new()
-		mi.mesh = m
-		player.add_child(mi)
+	cls_n = int(Save.data.get("class", 2))
+	set_class(cls_n)
+
+func set_class(n: int) -> void:
+	cls_n = clampi(n, 1, 7)
+	Save.data["class"] = cls_n
+	for c in player.get_children():
+		c.queue_free()
+	var path := CH + "mesh/class%02d.gltf" % cls_n
+	if not ResourceLoader.exists(path):
+		return
+	var inst: Node3D = load(path).instantiate()
+	player.add_child(inst)
+	pl_ap = _find_ap(inst)
+	if pl_ap:
+		for a in ["idle", "walk"]:
+			if pl_ap.has_animation(a):
+				pl_ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
+	cur_anim = ""
+
+func _find_ap(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n
+	for c in n.get_children():
+		var r := _find_ap(c)
+		if r:
+			return r
+	return null
+
+func play_anim(name: String, once := false) -> void:
+	if pl_ap == null or not pl_ap.has_animation(name):
+		return
+	if once:
+		anim_lock = minf(0.45, pl_ap.get_animation(name).length)
+		pl_ap.play(name)
+		cur_anim = name
+	elif cur_anim != name and anim_lock <= 0.0:
+		pl_ap.play(name)
+		cur_anim = name
+
+func face_to(p: Vector3) -> void:
+	var d := p - pos
+	yaw = atan2(-d.x, -d.z)
+
+func teleport(p: Vector3) -> void:
+	pos = Vector3(p.x, _h(p.x, -p.z), p.z)
 
 func _monsters() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	for i in range(24):
-		var id := 1 + (i % 12)
-		var m := _get_mesh(CH + "mesh/monster%02d.gltf" % id)
-		if m == null:
-			continue
-		var mi := MeshInstance3D.new()
-		mi.mesh = m
-		var x := pos.x + rng.randf_range(-30, 30)
-		var z := pos.z + rng.randf_range(-30, 30)
-		mi.position = Vector3(x, _h(x, -z), z)
-		mi.rotation.y = rng.randf() * TAU
-		add_child(mi)
-		monsters.append(mi)
+	pass
 
 func _hud() -> void:
 	var cl := CanvasLayer.new()
@@ -286,8 +321,10 @@ func _input(ev: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	var v := joy_vec
+	if surv and surv.paused:
+		v = Vector2.ZERO
 	var k := Vector2(Input.get_axis("ui_left", "ui_right"), Input.get_axis("ui_up", "ui_down"))
-	if k != Vector2.ZERO:
+	if k != Vector2.ZERO and not (surv and surv.paused):
 		v = k
 	if v.length() > 0.15:
 		var step := Vector3(v.x, 0, v.y).normalized() * speed * dt
@@ -297,6 +334,10 @@ func _process(dt: float) -> void:
 				pos = np
 				break
 		yaw = lerp_angle(yaw, atan2(-v.x, -v.y), 0.25)
+		play_anim("walk")
+	else:
+		play_anim("idle")
+	anim_lock = maxf(0.0, anim_lock - dt)
 	pos.y = _h(pos.x, -pos.z)
 	_update_roofs()
 	player.position = pos
@@ -308,7 +349,7 @@ func _process(dt: float) -> void:
 	lbl.text = "Lorencia   FPS %d   dibujos %d" % [Engine.get_frames_per_second(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)]
 
 	frames += 1
-	if OS.has_environment("MU_SHOT") and frames == 40:
+	if OS.has_environment("MU_SHOT") and frames == (int(OS.get_environment("MU_FRAMES")) if OS.has_environment("MU_FRAMES") else 40):
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("MU_SHOT") + "/shot.png")
 		get_tree().quit()
 

@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Personajes y monstruos con esqueleto y animaciones -> assets/mu_chars. Uso: convert_chars2.py <Data> <salida> [max_monstruo]"""
+import sys, os, re
+sys.path.insert(0, os.path.dirname(__file__))
+import mu_formats as M
+from mu_export import Exporter
+from mu_skin import Skinned
+D, OUT = sys.argv[1].rstrip("/"), sys.argv[2]
+MAXM = int(sys.argv[3]) if len(sys.argv) > 3 else 70
+P = Exporter(D, OUT, "Player"); I = Exporter(D, OUT, "Item"); Mo = Exporter(D, OUT, "Monster")
+pl = M.parse_bmd(D + "/Player/player.bmd")
+ACT = {"idle": (1, 5), "walk": (15, 12), "atk1": (38, 14), "atk2": (39, 14), "atk3": (40, 14), "cast": (50, 12), "die": (65, 10)}
+WEAP = ["Staff01", "Sword01", "", "Sword02", "Scepter01", "Staff02", ""]
+for n in range(1, 8):
+    files = [f"{k}Class{n:02d}.bmd" for k in ("Helm", "Armor", "Pant", "Glove", "Boot")]
+    if not all(f.lower() in P.idx for f in files): continue
+    parts = [M.parse_bmd(D + "/Player/" + P.idx[f.lower()]) for f in files]
+    w = (WEAP[n - 1].lower() + ".bmd") if WEAP[n - 1] else ""
+    att = [(M.parse_bmd(D + "/Item/" + I.idx[w]), I, 33, (0, 0, 0), (0, 0, 90))] if w in I.idx else []
+    print("clase", n, Skinned(P).build(f"class{n:02d}", pl, parts, ACT, attachments=att))
+MA = {"idle": (0, 6), "walk": (2, 10), "atk1": (3, 12), "atk2": (4, 12), "hit": (5, 10), "die": (6, 8)}
+ok = 0
+for k in sorted(Mo.idx):
+    m = re.fullmatch(r"monster(\d+)\.bmd", k)
+    if not m or int(m.group(1)) > MAXM: continue
+    try:
+        b = M.parse_bmd(D + "/Monster/" + Mo.idx[k])
+        if len(b["acts"]) < 7: continue
+        if Skinned(Mo).build(k[:-4], b, [b], MA): ok += 1
+    except Exception as e: print("fallo", k, e)
+print(ok, "monstruos")

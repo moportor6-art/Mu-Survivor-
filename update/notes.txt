@@ -1,3 +1,3 @@
-Menu con opciones de graficos (calidad, FPS hasta sin limite, resolucion 3D, niebla, camara, HUD, joystick).
-Actualizador integrado: busca y descarga paquetes nuevos desde el menu.
-Los techos de las casas se ocultan al entrar y se quitaron las cajas auxiliares.
+Combate survivor: boton Cazar, elige entre 7 clases con habilidades propias (Energy Ball, Tajo, Flechas, Fire Burst, Aura, Punetazos).
+Personajes y monstruos animados (caminar, atacar, morir) con armas en la mano.
+Oleadas de monstruos de Lorencia, niveles con mejoras a elegir y jefe a los 5 minutos.
