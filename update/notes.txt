@@ -8,3 +8,5 @@ Mu Survivor 0.1.9
 - Terreno corregido: la altura estaba desplazada 2 celdas respecto a los objetos (por eso los puentes tenían "pozos", la reja/portón no coincidía y el castillo flotaba). Ahora todo coincide.
 - Colisiones precisas: ya no hay cajas gigantes; se puede pasar por puertas, arcos, portones y puentes, y se entra al bar y a las casas.
 - Armas a la espalda: en diagonal, pegadas a la espalda, sin enterrarse.
+Mu Survivor 0.1.10
+- Armas en la espalda como en Mu: las espadas (Dark Knight / Magic Gladiator) van cruzadas en X con las empuñaduras sobre los hombros; los bastones en diagonal pegados a la espalda. Al pulsar Cazar pasan a la mano.

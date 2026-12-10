@@ -109,7 +109,7 @@ class Skinned:
                 ap.append({"attributes": {"POSITION": add(np.array(pos, np.float32), "VEC3", target=34962, minmax=True), "NORMAL": add(np.array(nrm, np.float32), "VEC3", target=34962), "TEXCOORD_0": add(np.array(uv, np.float32), "VEC2", target=34962)}, "material": mid[mk]})
             if ap:
                 meshes_out.append({"primitives": ap})
-                R = C @ M.euler_matrix([math.radians(x) for x in aeul]) @ C.T
+                R = C @ (np.array(aeul, float).reshape(3, 3) if len(aeul) == 9 else M.euler_matrix([math.radians(x) for x in aeul])) @ C.T
                 nodes.append({"name": "weapon%d" % len(att_nodes), "mesh": len(meshes_out) - 1, "translation": [float(x) for x in (C @ np.array(apos)) * scale], "rotation": [float(x) for x in mat2quat(R)]})
                 nodes[1 + joint].setdefault("children", []).append(len(nodes) - 1); att_nodes.append(len(nodes) - 1)
         if not meshes_out: return False

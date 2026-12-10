@@ -228,6 +228,7 @@ var cls_n := 2
 var pl_ap: AnimationPlayer
 var w_hand: Node3D
 var w_back: Node3D
+var w_back2: Node3D
 var anim_lock := 0.0
 var cur_anim := ""
 var surv: Node
@@ -236,6 +237,10 @@ func _player() -> void:
 	player = Node3D.new()
 	add_child(player)
 	cls_n = int(Save.data.get("class", 2))
+	if OS.has_environment("MU_CLASS"):
+		cls_n = int(OS.get_environment("MU_CLASS"))
+	if OS.has_environment("MU_YAW"):
+		yaw = deg_to_rad(float(OS.get_environment("MU_YAW")))
 	set_class(cls_n)
 
 func set_class(n: int) -> void:
@@ -256,6 +261,7 @@ func set_class(n: int) -> void:
 	cur_anim = ""
 	w_hand = inst.find_child("weapon0", true, false)
 	w_back = inst.find_child("weapon1", true, false)
+	w_back2 = inst.find_child("weapon2", true, false)
 
 func _find_ap(n: Node) -> AnimationPlayer:
 	if n is AnimationPlayer:
@@ -380,6 +386,8 @@ func _process(dt: float) -> void:
 		w_hand.visible = armed
 	if w_back:
 		w_back.visible = not armed
+	if w_back2:
+		w_back2.visible = not armed
 	player.position = pos
 	player.rotation.y = yaw + PI
 	cam.position = pos + Vector3(0, zoom * 0.9, zoom * 0.65)
