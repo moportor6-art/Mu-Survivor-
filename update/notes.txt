@@ -3,3 +3,4 @@ Mu Survivor 0.1.6
 - Suelo con textura de detalle nítida (ya no se ve borroso/estirado) y sombras del terreno más suaves.
 - Bastón bien sujeto.
 - Transiciones suaves entre quieto, caminar y atacar.
+- Armas: en la zona segura van a la espalda (en diagonal); al pulsar Cazar pasan a la mano, bien sujetas.

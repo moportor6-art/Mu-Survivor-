@@ -226,6 +226,8 @@ func _objects() -> void:
 
 var cls_n := 2
 var pl_ap: AnimationPlayer
+var w_hand: Node3D
+var w_back: Node3D
 var anim_lock := 0.0
 var cur_anim := ""
 var surv: Node
@@ -252,6 +254,8 @@ func set_class(n: int) -> void:
 			if pl_ap.has_animation(a):
 				pl_ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 	cur_anim = ""
+	w_hand = inst.find_child("weapon0", true, false)
+	w_back = inst.find_child("weapon1", true, false)
 
 func _find_ap(n: Node) -> AnimationPlayer:
 	if n is AnimationPlayer:
@@ -371,6 +375,11 @@ func _process(dt: float) -> void:
 	anim_lock = maxf(0.0, anim_lock - dt)
 	pos.y = _h(pos.x, -pos.z)
 	_update_roofs()
+	var armed: bool = surv != null and surv.active
+	if w_hand:
+		w_hand.visible = armed
+	if w_back:
+		w_back.visible = not armed
 	player.position = pos
 	player.rotation.y = yaw + PI
 	cam.position = pos + Vector3(0, zoom * 0.9, zoom * 0.65)
