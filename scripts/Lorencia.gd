@@ -4,6 +4,7 @@ const DIR := "res://assets/lorencia/"
 const CH := "res://assets/chars/"
 const N := 256
 const BLOCK := 4 | 8
+const Opts_ = preload("res://scripts/Opts.gd")
 var heights := PackedFloat32Array()
 var attr := PackedByteArray()
 var cam: Camera3D
@@ -19,9 +20,16 @@ var lbl: Label
 var mesh_cache := {}
 var monsters: Array = []
 var frames := 0
+var vis_nodes: Array = []
+var env: Environment
+var hud_root: Control
+var joy_vis: Control
+var slow_t := 0.0
 var roofs: Array = []   # {node, inv, box}
 
 func _ready() -> void:
+	add_to_group("quality")
+	zoom = float(Opts_.get_opt("zoom"))
 	if OS.has_environment("L2_POS"):
 		var p := OS.get_environment("L2_POS").split(",")
 		pos = Vector3(float(p[0]), 0, float(p[1]))
@@ -38,6 +46,7 @@ func _ready() -> void:
 func _env() -> void:
 	var we := WorldEnvironment.new()
 	var e := Environment.new()
+	env = e
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.42, 0.55, 0.75)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -178,6 +187,7 @@ func _objects() -> void:
 		var inst := MultiMeshInstance3D.new()
 		inst.multimesh = mm
 		inst.visibility_range_end = 110.0
+		vis_nodes.append(inst)
 		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(inst)
 
@@ -210,12 +220,57 @@ func _monsters() -> void:
 func _hud() -> void:
 	var cl := CanvasLayer.new()
 	add_child(cl)
+	hud_root = Control.new()
+	hud_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_root.theme = preload("res://scripts/MuTheme.gd").make()
+	cl.add_child(hud_root)
 	lbl = Label.new()
 	lbl.position = Vector2(20, 12)
 	lbl.add_theme_font_size_override("font_size", 24)
 	lbl.add_theme_color_override("font_outline_color", Color.BLACK)
 	lbl.add_theme_constant_override("outline_size", 6)
-	cl.add_child(lbl)
+	hud_root.add_child(lbl)
+	var mb := Button.new()
+	mb.text = "Menú"
+	mb.position = Vector2(1160, 12)
+	mb.size = Vector2(100, 56)
+	mb.add_theme_font_size_override("font_size", 24)
+	mb.pressed.connect(func():
+		var mp := preload("res://scripts/MenuPanel.gd").new()
+		hud_root.add_child(mp))
+	hud_root.add_child(mb)
+	joy_vis = Control.new()
+	joy_vis.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joy_vis.draw.connect(func():
+		if joy_id != -1:
+			var sz: float = 90.0 * float(Opts_.get_opt("joy_size"))
+			var base_l: Vector2 = joy_base * Vector2(1280.0, 720.0) / get_viewport().get_visible_rect().size
+			joy_vis.draw_arc(base_l, sz, 0, TAU, 48, Color(1, 1, 1, 0.45), 4.0)
+			joy_vis.draw_circle(base_l + joy_vec * sz, sz * 0.38, Color(1, 0.85, 0.4, 0.6)))
+	hud_root.add_child(joy_vis)
+	on_quality()
+	if OS.has_environment("MU_MENU"):
+		var mp := preload("res://scripts/MenuPanel.gd").new()
+		hud_root.add_child(mp)
+		if OS.get_environment("MU_MENU") == "opts":
+			mp.add_child(preload("res://scripts/OptionsPanel.gd").new())
+
+## Lo llama Opts.apply() cuando cambian los ajustes de gráficos o del HUD.
+func on_quality() -> void:
+	var p: Dictionary = Opts_.preset()
+	if cam:
+		cam.far = float(p["far"])
+	for n in vis_nodes:
+		n.visibility_range_end = float(p["vis"])
+	if env:
+		env.fog_enabled = bool(Opts_.get_opt("fog"))
+		env.fog_density = float(p["fog_density"])
+	zoom = float(Opts_.get_opt("zoom"))
+	if hud_root:
+		var hs: float = float(Opts_.get_opt("hud_scale"))
+		lbl.scale = Vector2(hs, hs)
+		lbl.visible = bool(Opts_.get_opt("show_fps"))
 
 func _input(ev: InputEvent) -> void:
 	if ev is InputEventScreenTouch:
@@ -227,7 +282,7 @@ func _input(ev: InputEvent) -> void:
 			joy_id = -1
 			joy_vec = Vector2.ZERO
 	elif ev is InputEventScreenDrag and ev.index == joy_id:
-		joy_vec = ((ev.position - joy_base) / 90.0).limit_length(1.0)
+		joy_vec = ((ev.position - joy_base) / (90.0 * float(Opts_.get_opt("joy_size")))).limit_length(1.0)
 
 func _process(dt: float) -> void:
 	var v := joy_vec
@@ -248,6 +303,8 @@ func _process(dt: float) -> void:
 	player.rotation.y = yaw + PI
 	cam.position = pos + Vector3(0, zoom * 0.9, zoom * 0.65)
 	cam.look_at(pos + Vector3(0, 1.0, 0))
+	joy_vis.queue_redraw()
+	_auto_quality(dt)
 	lbl.text = "Lorencia   FPS %d   dibujos %d" % [Engine.get_frames_per_second(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)]
 
 	frames += 1
@@ -267,12 +324,14 @@ func _add_house(o: Array) -> void:
 	body.mesh = m
 	body.transform = t
 	body.visibility_range_end = 110.0
+	vis_nodes.append(body)
 	add_child(body)
 	if mr:
 		var roof := MeshInstance3D.new()
 		roof.mesh = mr
 		roof.transform = t
 		roof.visibility_range_end = 110.0
+		vis_nodes.append(roof)
 		add_child(roof)
 		var bb := m.get_aabb().merge(mr.get_aabb())
 		roofs.append({"node": roof, "inv": t.affine_inverse(), "box": bb.grow(-0.25)})
@@ -281,3 +340,17 @@ func _update_roofs() -> void:
 	for h in roofs:
 		var lp: Vector3 = h["inv"] * (pos + Vector3(0, 0.9, 0))
 		h["node"].visible = not (h["box"] as AABB).has_point(lp)
+
+func _auto_quality(dt: float) -> void:
+	if not bool(Opts_.get_opt("auto_quality")):
+		return
+	var target := float(Engine.max_fps) if Engine.max_fps > 0 else float(DisplayServer.screen_get_refresh_rate())
+	if target <= 0.0 or target > 120.0:
+		target = 60.0
+	if Engine.get_frames_per_second() < target * 0.6 and frames > 180:
+		slow_t += dt
+		if slow_t > 4.0:
+			slow_t = 0.0
+			Opts_.step_quality(-1)
+	else:
+		slow_t = maxf(0.0, slow_t - dt)

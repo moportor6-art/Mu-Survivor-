@@ -58,13 +58,42 @@ jobs:
             echo 'export/android/debug_keystore_pass = "android"'
           } > ~/.config/godot/editor_settings-4.3.tres
 
-      - name: Importar y exportar
+      - name: Versión de la compilación
+        run: |
+          set -e
+          B=${{ github.run_number }}
+          python3 - <<PY
+          import json, datetime
+          notes = [l.strip() for l in open("update/notes.txt", encoding="utf-8") if l.strip()]
+          json.dump({"build": $B, "version": "0.1.$B", "date": str(datetime.date.today()), "notes": notes}, open("version.json", "w"), ensure_ascii=False)
+          PY
+          cat version.json
+
+      - name: Importar y exportar (APK y paquetes de actualización)
         run: |
           set -e
           godot --headless --path . --import || true
           mkdir -p export
           godot --headless --path . --export-debug "Android" export/musurvivor.apk
+          godot --headless --path . --export-pack "PackCodigo" export/codigo.pck
+          godot --headless --path . --export-pack "PackLorencia" export/lorencia.pck
+          godot --headless --path . --export-pack "PackChars" export/chars.pck
           ls -la export
+
+      - name: Manifiesto de actualización
+        run: |
+          set -e
+          NATIVE=$(grep -oP 'NATIVE := \K[0-9]+' scripts/Boot.gd)
+          python3 - <<PY
+          import hashlib, json
+          v = json.load(open("version.json", encoding="utf-8"))
+          packs = []
+          for n in ("codigo", "lorencia", "chars"):
+              b = open(f"export/{n}.pck", "rb").read()
+              packs.append({"name": n + ".pck", "file": n + ".pck", "sha256": hashlib.sha256(b).hexdigest(), "size": len(b)})
+          json.dump({"build": v["build"], "version": v["version"], "native": $NATIVE, "notes": v["notes"], "packs": packs}, open("export/manifest.json", "w"), ensure_ascii=False)
+          PY
+          cat export/manifest.json
 
       - uses: actions/upload-artifact@v4
         with:
@@ -76,4 +105,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete ultima --cleanup-tag --yes || true
-          gh release create ultima export/musurvivor.apk --title "APK de prueba (última compilación)" --notes "Compilación automática de main (${GITHUB_SHA::7})." --prerelease
+          gh release create ultima export/musurvivor.apk export/codigo.pck export/lorencia.pck export/chars.pck export/manifest.json --title "APK de prueba (última compilación)" --notes "Compilación automática de main (${GITHUB_SHA::7}). Instala el APK la primera vez; después el juego se actualiza solo desde el menú." --prerelease

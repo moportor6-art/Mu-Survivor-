@@ -1,0 +1,3 @@
+Menu con opciones de graficos (calidad, FPS hasta sin limite, resolucion 3D, niebla, camara, HUD, joystick).
+Actualizador integrado: busca y descarga paquetes nuevos desde el menu.
+Los techos de las casas se ocultan al entrar y se quitaron las cajas auxiliares.
