@@ -2,3 +2,4 @@ Mu Survivor 0.1.6
 - Animación de caminar corregida de raíz: el esqueleto se desplazaba solo ~2 m durante el ciclo y "reiniciaba" (movimiento raíz de Mu). Ahora el personaje y los monstruos se quedan en su sitio al animar.
 - Suelo con textura de detalle nítida (ya no se ve borroso/estirado) y sombras del terreno más suaves.
 - Bastón bien sujeto.
+- Transiciones suaves entre quieto, caminar y atacar.

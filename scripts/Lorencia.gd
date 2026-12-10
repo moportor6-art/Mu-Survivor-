@@ -267,10 +267,10 @@ func play_anim(name: String, once := false) -> void:
 		return
 	if once:
 		anim_lock = minf(0.45, pl_ap.get_animation(name).length)
-		pl_ap.play(name)
+		pl_ap.play(name, 0.08)
 		cur_anim = name
 	elif cur_anim != name and anim_lock <= 0.0:
-		pl_ap.play(name)
+		pl_ap.play(name, 0.15)
 		cur_anim = name
 
 func face_to(p: Vector3) -> void:
