@@ -17,6 +17,8 @@ def mat2quat(R):
 def bone_local(b, act, key, scale):
     if b is None or act >= len(b["pos"]) or key >= len(b["pos"][act]): return np.zeros(3), np.array([0, 0, 0, 1.0])
     R = M.euler_matrix(b["rot"][act][key]); t = b["pos"][act][key].astype(float)
+    if b.get("parent", 0) < 0:   # hueso raiz: sin desplazamiento horizontal (LockPositions de Mu)
+        t = t.copy(); t[0] = b["pos"][act][0][0]; t[1] = b["pos"][act][0][1]
     return (C @ t) * scale, mat2quat(C @ R @ C.T)
 class Skinned:
     def __init__(self, exporter): self.ex = exporter

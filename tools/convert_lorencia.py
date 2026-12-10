@@ -150,6 +150,15 @@ for n in TN:
     p = D + "World1/" + IDX["World1"][n.lower() + ".ozj"]
     tiles.append(np.asarray(M.open_tex(p).convert("RGB").resize((CP, CP), Image.LANCZOS), np.float32))
 tiles = np.stack(tiles)
+# textura de detalle (alta frecuencia, tileable) tomada de los pastos/tierra originales
+from PIL import ImageFilter
+det = []
+for n in ("TileGrass01", "TileGround01", "TileGrass02"):
+    im = M.open_tex(D + "World1/" + IDX["World1"][n.lower() + ".ozj"]).convert("L").resize((128, 128), Image.LANCZOS)
+    a = np.asarray(im, np.float32); big = np.tile(a, (3, 3)); bl = np.asarray(Image.fromarray(big.astype(np.uint8)).filter(ImageFilter.GaussianBlur(6)), np.float32)[128:256, 128:256]
+    det.append(a - bl)
+dd = np.mean(det, 0); dd = np.clip(128 + dd * 2.2, 0, 255).astype(np.uint8)
+Image.fromarray(dd).save(OUT + "detail.png")
 def up(w):   # 256x256 -> 4096x4096 bilineal (centros de celda)
     return np.asarray(Image.fromarray(w.astype(np.float32), "F").resize((256 * CP, 256 * CP), Image.BILINEAR), np.float32)
 a2 = np.where(L2 == 255, 0, AL / 255.0).astype(np.float32)
@@ -162,7 +171,7 @@ for t in range(len(tiles)):
 lp = D + "World1/" + IDX["World1"]["terrainlight.ozj"]
 LM = np.asarray(M.open_tex(lp).convert("RGB").resize((256 * CP, 256 * CP), Image.BILINEAR), np.float32)
 LM = LM[::-1] if os.environ.get("LM_FLIP") else LM
-img = np.clip(img * (0.45 + LM / 255.0 * 0.9), 0, 255)
+img = np.clip(img * (0.62 + LM / 255.0 * 0.6), 0, 255)
 img = img[::-1]   # norte arriba: fila de imagen 0 = y maximo
 Image.fromarray(img.astype(np.uint8)).save(OUT + "ground.jpg", quality=85)
 (H * 1.5 * 0.01).astype(np.float32).tofile(OUT + "height.f32")

@@ -119,10 +119,12 @@ func _terrain() -> void:
 	heights = FileAccess.get_file_as_bytes(DIR + "height.f32").to_float32_array()
 	attr = FileAccess.get_file_as_bytes(DIR + "attr.u8")
 	var tex: Texture2D = load(DIR + "ground.jpg")
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = tex
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var mat := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = "shader_type spatial;\nrender_mode unshaded, cull_back;\nuniform sampler2D ground : source_color, filter_linear_mipmap, repeat_disable;\nuniform sampler2D detail : filter_linear_mipmap, repeat_enable;\nvoid fragment() {\n\tvec3 g = texture(ground, UV).rgb;\n\tfloat d = texture(detail, UV * 128.0).r;\n\tALBEDO = g * (1.0 + (d - 0.5) * 1.1);\n}\n"
+	mat.shader = sh
+	mat.set_shader_parameter("ground", tex)
+	mat.set_shader_parameter("detail", load(DIR + "detail.png"))
 	var C := 32
 	for cy in range(0, N, C):
 		for cx in range(0, N, C):
