@@ -108,17 +108,37 @@ for k in sorted(keys):
     if write_gltf(k, parts): ok += 1
 print(ok, "mallas")
 # --- colisiones de objetos ---
-SOLID = ("Fence", "Well", "Stone", "SteelWall", "SteelStatue", "SteelDoor", "Tomb", "Treasure", "Carriage", "Cannon", "HouseWall", "HouseEtc01", "HouseEtc03", "Furniture", "Straw", "MerchantAnimal", "Sign", "StreetLight", "Bonfire", "FireLight", "House02", "Beer")
+SOLID = ("Fence", "Well", "Stone", "SteelWall", "SteelStatue", "Tomb", "Treasure", "Carriage", "Cannon", "HouseWall", "HouseEtc01", "HouseEtc03", "Furniture", "Straw", "MerchantAnimal", "Sign", "StreetLight", "Bonfire", "FireLight", "House02", "Beer")
+CELL = 0.4
 def footprint(k, parts):
-    if k.startswith("Tree"): return (0.0, 0.0, 0.4, 0.4)
+    """Lista de rectangulos locales (cx, cz, hx, hz) que cubren la malla a la altura del jugador (0.2-1.5 m)."""
+    if k.startswith("Tree"): return [(0.0, 0.0, 0.4, 0.4)]
     if not k.startswith(SOLID): return None
-    P = np.concatenate([p[1] for p in parts if len(p[1])]) if parts else np.zeros((0, 3))
-    P = P[(P[:, 1] > 0.15) & (P[:, 1] < 2.2)]
-    if len(P) == 0: return None
-    lo, hi = P[:, [0, 2]].min(0), P[:, [0, 2]].max(0)
-    cx, cz = [float(v) for v in (lo + hi) / 2]; hx, hz = [float(v) for v in (hi - lo) / 2]
-    if k.startswith(("StreetLight", "Sign", "FireLight", "Bonfire")): hx = hz = min(hx, 0.3)
-    return (cx, cz, max(hx, 0.15), max(hz, 0.15))
+    occ = set()
+    for tex, pos, nrm, uv in parts:
+        T = pos.reshape(-1, 3, 3)
+        for t in T:
+            if t[:, 1].min() > 1.5 or t[:, 1].max() < 0.2: continue
+            e = max(np.linalg.norm(t[0] - t[1]), np.linalg.norm(t[1] - t[2]), np.linalg.norm(t[2] - t[0]))
+            n = max(1, int(math.ceil(e / (CELL * 0.5))))
+            for i in range(n + 1):
+                for j in range(n + 1 - i):
+                    w = np.array([i, j, n - i - j]) / n
+                    p = w @ t
+                    if 0.2 <= p[1] <= 1.5: occ.add((int(math.floor(p[0] / CELL)), int(math.floor(p[2] / CELL))))
+    if not occ: return None
+    if k.startswith(("StreetLight", "Sign", "FireLight", "Bonfire")):
+        xs = [o[0] for o in occ]; zs = [o[1] for o in occ]
+        return [((min(xs) + max(xs) + 1) * CELL / 2, (min(zs) + max(zs) + 1) * CELL / 2, 0.3, 0.3)]
+    rects = []; rows = {}
+    for x, z in occ: rows.setdefault(z, []).append(x)
+    for z, xs in rows.items():
+        xs.sort(); s = p = xs[0]
+        for x in xs[1:] + [None]:
+            if x is not None and x == p + 1: p = x; continue
+            rects.append(((s + p + 1) * CELL / 2, (z + 0.5) * CELL, (p - s + 1) * CELL / 2, CELL / 2)); 
+            if x is not None: s = p = x
+    return rects
 FP = {}
 for k, parts in FOOT.items():
     FP[k] = footprint(k, parts)
@@ -126,17 +146,17 @@ BLK = []
 for n, x, y, z, R, sc in objs:
     f = FP.get(n)
     if not f: continue
-    cx, cz, hx, hz = f
     ax = np.array([R[0], R[6]]); az = np.array([R[2], R[8]])
     la, lb = np.linalg.norm(ax), np.linalg.norm(az)
     if la < 1e-6 or lb < 1e-6: continue
     ax /= la; az /= lb
-    wx = x + sc * (R[0] * cx + R[2] * cz); wz = z + sc * (R[6] * cx + R[8] * cz)
-    BLK.append([round(wx, 2), round(wz, 2), round(hx * sc, 2), round(hz * sc, 2), round(float(ax[0]), 3), round(float(ax[1]), 3), round(float(az[0]), 3), round(float(az[1]), 3)])
+    for cx, cz, hx, hz in f:
+        wx = x + sc * (R[0] * cx + R[2] * cz); wz = z + sc * (R[6] * cx + R[8] * cz)
+        BLK.append([round(wx, 2), round(wz, 2), round(hx * sc, 2), round(hz * sc, 2), round(float(ax[0]), 3), round(float(ax[1]), 3), round(float(az[0]), 3), round(float(az[1]), 3)])
 print(len(BLK), "colisiones")
 # --- terreno ---
 h = open(D + "World1/" + IDX["World1"]["terrainheight.ozb"], "rb").read()
-H = np.frombuffer(h[-65536:], np.uint8).reshape(256, 256).astype(np.float32)   # BMP: filas de abajo hacia arriba
+H = np.frombuffer((h[1084:] + bytes(65536))[:65536], np.uint8).reshape(256, 256).astype(np.float32)   # BMP: filas de abajo hacia arriba
 m = M.file_dec(open(D + "World1/" + IDX["World1"]["encterrain1.map"], "rb").read())
 L1 = np.frombuffer(m[2:2 + 65536], np.uint8).reshape(256, 256); L2 = np.frombuffer(m[2 + 65536:2 + 131072], np.uint8).reshape(256, 256); AL = np.frombuffer(m[2 + 131072:2 + 196608], np.uint8).reshape(256, 256)
 att = M.file_dec(open(D + "World1/" + IDX["World1"]["encterrain1.att"], "rb").read())

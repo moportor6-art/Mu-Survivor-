@@ -19,7 +19,7 @@ for n in range(1, 8):
     w = (WEAP[n - 1].lower() + ".bmd") if WEAP[n - 1] else ""
     HOFF = (3, 5, WOFF[n - 1]) if WEAP[n - 1].startswith("Staff") else (0, 0, 0)
     att = [(M.parse_bmd(D + "/Item/" + I.idx[w]), I, 33, HOFF, (0, 0, 90)),
-           (M.parse_bmd(D + "/Item/" + I.idx[w]), I, 19, (-40, 0, -14), (35, 90, 0))] if w in I.idx else []
+           (M.parse_bmd(D + "/Item/" + I.idx[w]), I, 19, (-60, 0, -22), (30, 90, 0))] if w in I.idx else []
     print("clase", n, Skinned(P).build(f"class{n:02d}", pl, parts, ACT, attachments=att))
 MA = {"idle": (0, 6, True), "walk": (2, 10, True), "atk1": (3, 12), "atk2": (4, 12), "hit": (5, 10), "die": (6, 8)}
 ok = 0

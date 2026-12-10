@@ -4,3 +4,7 @@ Mu Survivor 0.1.6
 - Bastón bien sujeto.
 - Transiciones suaves entre quieto, caminar y atacar.
 - Armas: en la zona segura van a la espalda (en diagonal); al pulsar Cazar pasan a la mano, bien sujetas.
+Mu Survivor 0.1.9
+- Terreno corregido: la altura estaba desplazada 2 celdas respecto a los objetos (por eso los puentes tenían "pozos", la reja/portón no coincidía y el castillo flotaba). Ahora todo coincide.
+- Colisiones precisas: ya no hay cajas gigantes; se puede pasar por puertas, arcos, portones y puentes, y se entra al bar y a las casas.
+- Armas a la espalda: en diagonal, pegadas a la espalda, sin enterrarse.
