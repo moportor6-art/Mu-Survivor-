@@ -13,13 +13,15 @@ def index(folder):
     return {f.lower(): f for f in os.listdir(folder)}
 IDX = {k: index(D + k) for k in ("Object1", "World1")}
 def find_tex(folder, name):
-    base = os.path.splitext(name)[0].lower()
-    for ext in (".ozj", ".ozt", ".jpg", ".tga", ".png"):
+    base, rext = os.path.splitext(name.lower())
+    pref = {".jpg": (".ozj", ".jpg"), ".tga": (".ozt", ".tga"), ".png": (".png",)}.get(rext, ())
+    for ext in pref + (".ozj", ".ozt", ".jpg", ".tga", ".png"):
         if base + ext in IDX[folder]: return D + folder + "/" + IDX[folder][base + ext]
     return None
 tex_done = {}
 def export_tex(folder, name):
-    base = os.path.splitext(name)[0].lower()
+    base, rext = os.path.splitext(name.lower())
+    base = base + ("_t" if rext == ".tga" else "")
     if base in tex_done: return tex_done[base]
     p = find_tex(folder, name); res = None
     if p:
@@ -88,20 +90,50 @@ for i in range(cnt):
     Rg = Cm @ R @ Cm.T
     objs.append([n, round(x * 0.01, 3), round(z * 0.01, 3), round(-y * 0.01, 3), [round(float(v), 5) for v in Rg.flatten()], round(sc, 3)]); keys.add(n)
 print(cnt, "objetos;", len(objs), "colocados; tipos sin modelo:", miss)
-ROOFS = set(); ok = 0
+ROOFS = set(); ok = 0; FOOT = {}
 for k in sorted(keys):
     b = M.parse_bmd(D + "Object1/" + IDX["Object1"][k.lower() + ".bmd"])
     parts = M.mesh_posed(b)
-    if k.startswith(("House0", "Tent")):
+    if k.startswith(("House0", "Tent")) or k == "HouseEtc02":
+        allp = np.concatenate([p[1] for p in parts]); hmax = allp[:, 1].max()
+        thr = max(2.3, 0.62 * hmax)
         low, high = [], []
         for tex, pos, nrm, uv in parts:
-            ymin = pos.reshape(-1, 3, 3)[:, :, 1].min(1)
-            r = np.repeat(ymin >= 2.0, 3)
+            cy = pos.reshape(-1, 3, 3)[:, :, 1].mean(1)
+            r = np.repeat(cy >= thr, 3)
             low.append((tex, pos[~r], nrm[~r], uv[~r])); high.append((tex, pos[r], nrm[r], uv[r]))
         if any(len(p[1]) for p in high):
             write_gltf(k + "_roof", high); ROOFS.add(k); parts = low
+    FOOT[k] = parts
     if write_gltf(k, parts): ok += 1
 print(ok, "mallas")
+# --- colisiones de objetos ---
+SOLID = ("Fence", "Well", "Stone", "SteelWall", "SteelStatue", "SteelDoor", "Tomb", "Treasure", "Carriage", "Cannon", "HouseWall", "HouseEtc01", "HouseEtc03", "Furniture", "Straw", "MerchantAnimal", "Sign", "StreetLight", "Bonfire", "FireLight", "House02", "Beer")
+def footprint(k, parts):
+    if k.startswith("Tree"): return (0.0, 0.0, 0.4, 0.4)
+    if not k.startswith(SOLID): return None
+    P = np.concatenate([p[1] for p in parts if len(p[1])]) if parts else np.zeros((0, 3))
+    P = P[(P[:, 1] > 0.15) & (P[:, 1] < 2.2)]
+    if len(P) == 0: return None
+    lo, hi = P[:, [0, 2]].min(0), P[:, [0, 2]].max(0)
+    cx, cz = [float(v) for v in (lo + hi) / 2]; hx, hz = [float(v) for v in (hi - lo) / 2]
+    if k.startswith(("StreetLight", "Sign", "FireLight", "Bonfire")): hx = hz = min(hx, 0.3)
+    return (cx, cz, max(hx, 0.15), max(hz, 0.15))
+FP = {}
+for k, parts in FOOT.items():
+    FP[k] = footprint(k, parts)
+BLK = []
+for n, x, y, z, R, sc in objs:
+    f = FP.get(n)
+    if not f: continue
+    cx, cz, hx, hz = f
+    ax = np.array([R[0], R[6]]); az = np.array([R[2], R[8]])
+    la, lb = np.linalg.norm(ax), np.linalg.norm(az)
+    if la < 1e-6 or lb < 1e-6: continue
+    ax /= la; az /= lb
+    wx = x + sc * (R[0] * cx + R[2] * cz); wz = z + sc * (R[6] * cx + R[8] * cz)
+    BLK.append([round(wx, 2), round(wz, 2), round(hx * sc, 2), round(hz * sc, 2), round(float(ax[0]), 3), round(float(ax[1]), 3), round(float(az[0]), 3), round(float(az[1]), 3)])
+print(len(BLK), "colisiones")
 # --- terreno ---
 h = open(D + "World1/" + IDX["World1"]["terrainheight.ozb"], "rb").read()
 H = np.frombuffer(h[-65536:], np.uint8).reshape(256, 256).astype(np.float32)   # BMP: filas de abajo hacia arriba
@@ -118,11 +150,15 @@ for n in TN:
     p = D + "World1/" + IDX["World1"][n.lower() + ".ozj"]
     tiles.append(np.asarray(M.open_tex(p).convert("RGB").resize((CP, CP), Image.LANCZOS), np.float32))
 tiles = np.stack(tiles)
-img = tiles[np.clip(L1, 0, len(tiles) - 1)]                      # [y,x,CP,CP,3]? ver abajo
-img = img.transpose(0, 2, 1, 3, 4).reshape(256 * CP, 256 * CP, 3) if img.ndim == 5 else img
-t2 = tiles[np.clip(np.where(L2 == 255, 0, L2), 0, len(tiles) - 1)].transpose(0, 2, 1, 3, 4).reshape(256 * CP, 256 * CP, 3)
-a2 = np.where(L2 == 255, 0, AL / 255.0).astype(np.float32); a2 = np.repeat(np.repeat(a2, CP, 0), CP, 1)[..., None]
-img = img * (1 - a2) + t2 * a2
+def up(w):   # 256x256 -> 4096x4096 bilineal (centros de celda)
+    return np.asarray(Image.fromarray(w.astype(np.float32), "F").resize((256 * CP, 256 * CP), Image.BILINEAR), np.float32)
+a2 = np.where(L2 == 255, 0, AL / 255.0).astype(np.float32)
+img = np.zeros((256 * CP, 256 * CP, 3), np.float32)
+for t in range(len(tiles)):
+    w = (L1 == t) * (1 - a2) + ((L2 == t) & (L2 != 255)) * a2
+    if not w.any(): continue
+    tex = np.tile(tiles[t].astype(np.float32), (256, 256, 1))
+    img += tex * up(w)[..., None]
 lp = D + "World1/" + IDX["World1"]["terrainlight.ozj"]
 LM = np.asarray(M.open_tex(lp).convert("RGB").resize((256 * CP, 256 * CP), Image.BILINEAR), np.float32)
 LM = LM[::-1] if os.environ.get("LM_FLIP") else LM
@@ -132,4 +168,4 @@ Image.fromarray(img.astype(np.uint8)).save(OUT + "ground.jpg", quality=85)
 (H * 1.5 * 0.01).astype(np.float32).tofile(OUT + "height.f32")
 open(OUT + "attr.u8", "wb").write(A.tobytes())
 print("tiles usados L1:", sorted(set(L1.flatten().tolist())), "L2:", sorted(set(L2.flatten().tolist()))[:20], "alt", H.min(), H.max())
-json.dump({"roofs": sorted(ROOFS), "objects": objs, "size": 256, "cell": 1.0, "hscale": 0.015}, open(OUT + "layout.json", "w"))
+json.dump({"roofs": sorted(ROOFS), "objects": objs, "size": 256, "cell": 1.0, "hscale": 0.015, "blockers": BLK}, open(OUT + "layout.json", "w"))

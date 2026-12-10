@@ -7,20 +7,22 @@ class Exporter:
         os.makedirs(self.OUT + "mesh", exist_ok=True); os.makedirs(self.OUT + "tex", exist_ok=True)
         self.idx = {f.lower(): f for f in os.listdir(self.D + folder)}; self.done = {}
     def tex(self, name, maxsz=256):
-        base = os.path.splitext(name)[0].lower()
-        if base in self.done: return self.done[base]
+        base, rext = os.path.splitext(name.lower())
+        pref = {".jpg": (".ozj", ".jpg"), ".tga": (".ozt", ".tga"), ".png": (".png",)}.get(rext, ())
+        ck = base + ("_t" if rext == ".tga" else "")
+        if ck in self.done: return self.done[ck]
         res = None
-        for ext in (".ozj", ".ozt", ".jpg", ".tga", ".png"):
+        for ext in pref + (".ozj", ".ozt", ".jpg", ".tga", ".png"):
             if base + ext in self.idx:
                 try:
                     im = M.open_tex(self.D + self.folder + "/" + self.idx[base + ext])
                     if max(im.size) > maxsz: im.thumbnail((maxsz, maxsz))
                     alpha = im.mode == "RGBA" and np.array(im)[..., 3].min() < 250
-                    fn = base + (".png" if alpha else ".jpg")
+                    fn = ck + (".png" if alpha else ".jpg")
                     (im.save(self.OUT + "tex/" + fn) if alpha else im.convert("RGB").save(self.OUT + "tex/" + fn, quality=88)); res = (fn, alpha)
                 except Exception as e: print("tex", name, e)
                 break
-        self.done[base] = res; return res
+        self.done[ck] = res; return res
     def gltf(self, key, parts):
         buf = bytearray(); views = []; accs = []; prims = []; mats = []; images = []; textures = []; mid = {}
         def add(arr, typ):

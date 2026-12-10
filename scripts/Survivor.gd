@@ -405,7 +405,12 @@ func _fx(dt: float) -> void:
 	for e in fx.duplicate():
 		e["t"] -= dt
 		e["node"].position.y += e.get("vy", 0.0) * dt
-		if e.has("grow"):
+		if e.has("grow_xz"):
+			e["node"].scale += Vector3(1, 0, 1) * e["grow_xz"] * dt
+			var mt_: StandardMaterial3D = e["mat"]
+			var k_: float = clampf(e["t"] / e["t0"], 0.0, 1.0)
+			mt_.albedo_color.a = k_
+		elif e.has("grow"):
 			e["node"].scale += Vector3.ONE * e["grow"] * dt
 		if e["t"] <= 0.0:
 			e["node"].queue_free()
@@ -515,22 +520,42 @@ func _slash(fwd: Vector3, rr: float, col: Color) -> void:
 	lor.add_child(m)
 	fx.append({"node": m, "t": 0.35, "grow": 1.0})
 
+var ring_tex: ImageTexture
+
+func _ring_texture() -> ImageTexture:
+	if ring_tex:
+		return ring_tex
+	var n := 128
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var dx := (x + 0.5) / n * 2.0 - 1.0
+			var dy := (y + 0.5) / n * 2.0 - 1.0
+			var r := sqrt(dx * dx + dy * dy)
+			var edge := clampf(1.0 - absf(r - 0.9) / 0.1, 0.0, 1.0)
+			var glow := clampf((r - 0.3) / 0.6, 0.0, 1.0) * 0.18 * (1.0 if r < 1.0 else 0.0)
+			img.set_pixel(x, y, Color(1, 1, 1, clampf(edge + glow, 0.0, 1.0)))
+	ring_tex = ImageTexture.create_from_image(img)
+	return ring_tex
+
 func _flash(p: Vector3, r: float, c: Color, life: float) -> void:
 	var m := MeshInstance3D.new()
-	var cy := CylinderMesh.new()
-	cy.top_radius = r
-	cy.bottom_radius = r
-	cy.height = 0.08
-	m.mesh = cy
+	var q := QuadMesh.new()
+	q.size = Vector2(r * 2.0, r * 2.0)
+	q.orientation = PlaneMesh.FACE_Y
+	m.mesh = q
 	var mt := StandardMaterial3D.new()
-	mt.albedo_color = c
+	mt.albedo_texture = _ring_texture()
+	mt.albedo_color = Color(c.r, c.g, c.b, 1.0)
 	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mt.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.material_override = mt
-	m.position = Vector3(p.x, lor._h(p.x, -p.z) + 0.15, p.z)
+	m.position = Vector3(p.x, lor._h(p.x, -p.z) + 0.2, p.z)
+	m.scale = Vector3(0.6, 1.0, 0.6)
 	lor.add_child(m)
-	fx.append({"node": m, "t": life, "grow": 0.5})
+	fx.append({"node": m, "t": life, "t0": life, "grow": 0.0, "grow_xz": 0.4 / life, "mat": mt, "a": 1.0})
 
 func _shoot(tg: Dictionary, dmg: float, pierce: bool, col: Color, spread: float) -> void:
 	var m := MeshInstance3D.new()

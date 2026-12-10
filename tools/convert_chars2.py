@@ -10,13 +10,14 @@ MAXM = int(sys.argv[3]) if len(sys.argv) > 3 else 70
 P = Exporter(D, OUT, "Player"); I = Exporter(D, OUT, "Item"); Mo = Exporter(D, OUT, "Monster")
 pl = M.parse_bmd(D + "/Player/player.bmd")
 ACT = {"idle": (1, 5, True), "walk": (15, 12, True), "atk1": (38, 14), "atk2": (39, 14), "atk3": (40, 14), "cast": (50, 12), "die": (65, 10)}
+WOFF = [-55, 0, 0, 0, -35, -45, 0]
 WEAP = ["Staff01", "Sword01", "", "Sword02", "Scepter01", "Staff02", ""]
 for n in range(1, 8):
     files = [f"{k}Class{n:02d}.bmd" for k in ("Helm", "Armor", "Pant", "Glove", "Boot")]
     if not all(f.lower() in P.idx for f in files): continue
     parts = [M.parse_bmd(D + "/Player/" + P.idx[f.lower()]) for f in files]
     w = (WEAP[n - 1].lower() + ".bmd") if WEAP[n - 1] else ""
-    att = [(M.parse_bmd(D + "/Item/" + I.idx[w]), I, 33, (0, 0, 0), (0, 0, 90))] if w in I.idx else []
+    att = [(M.parse_bmd(D + "/Item/" + I.idx[w]), I, 33, (0, 0, WOFF[n - 1]), (0, 0, 90))] if w in I.idx else []
     print("clase", n, Skinned(P).build(f"class{n:02d}", pl, parts, ACT, attachments=att))
 MA = {"idle": (0, 6, True), "walk": (2, 10, True), "atk1": (3, 12), "atk2": (4, 12), "hit": (5, 10), "die": (6, 8)}
 ok = 0

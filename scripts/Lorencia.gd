@@ -80,12 +80,40 @@ func _h(x: float, y: float) -> float:
 	var d := heights[(iy + 1) * N + ix + 1]
 	return lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fy)
 
+var blk_grid := {}   # celda 4 m -> lista de colisiones [cx, cz, hx, hz, axx, axz, azx, azz]
+
+func _build_blockers(list: Array) -> void:
+	for b in list:
+		var r := maxf(float(b[2]), float(b[3])) * 1.5 + 0.5
+		var x0 := int(floor((float(b[0]) - r) / 4.0))
+		var x1 := int(floor((float(b[0]) + r) / 4.0))
+		var z0 := int(floor((float(b[1]) - r) / 4.0))
+		var z1 := int(floor((float(b[1]) + r) / 4.0))
+		for gx in range(x0, x1 + 1):
+			for gz in range(z0, z1 + 1):
+				var key := gx * 4096 + gz
+				if not blk_grid.has(key):
+					blk_grid[key] = []
+				blk_grid[key].append(b)
+
 func _blocked(x: float, y: float) -> bool:
 	var ix := int(x)
 	var iy := int(y)
 	if ix < 0 or iy < 0 or ix >= N or iy >= N:
 		return true
-	return (attr[iy * N + ix] & BLOCK) != 0
+	if (attr[iy * N + ix] & BLOCK) != 0:
+		return true
+	var wz := -y
+	var key := int(floor(x / 4.0)) * 4096 + int(floor(wz / 4.0))
+	if blk_grid.has(key):
+		for b in blk_grid[key]:
+			var dx: float = x - float(b[0])
+			var dz: float = wz - float(b[1])
+			var lx: float = dx * float(b[4]) + dz * float(b[5])
+			var lz: float = dx * float(b[6]) + dz * float(b[7])
+			if absf(lx) < float(b[2]) + 0.25 and absf(lz) < float(b[3]) + 0.25:
+				return true
+	return false
 
 func _terrain() -> void:
 	heights = FileAccess.get_file_as_bytes(DIR + "height.f32").to_float32_array()
@@ -162,6 +190,7 @@ func _objects() -> void:
 	var lay = JSON.parse_string(FileAccess.get_file_as_string(DIR + "layout.json"))
 	var groups := {}
 	var roofset: Array = lay.get("roofs", [])
+	_build_blockers(lay.get("blockers", []))
 	for o in lay["objects"]:
 		if o[0] == "PoseBox01":
 			continue   # caja auxiliar de poses, no se dibuja
@@ -380,7 +409,8 @@ func _add_house(o: Array) -> void:
 func _update_roofs() -> void:
 	for h in roofs:
 		var lp: Vector3 = h["inv"] * (pos + Vector3(0, 0.9, 0))
-		h["node"].visible = not (h["box"] as AABB).has_point(lp)
+		var bx: AABB = h["box"]
+		h["node"].visible = not (lp.x > bx.position.x and lp.x < bx.end.x and lp.z > bx.position.z and lp.z < bx.end.z)
 
 func _auto_quality(dt: float) -> void:
 	if not bool(Opts_.get_opt("auto_quality")):

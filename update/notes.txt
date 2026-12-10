@@ -1,3 +1,7 @@
-Arreglada la animacion de caminar (ya no se reinicia en cada ciclo).
-Efecto de tajo visible, los monstruos se agrandan al recibir dano, y tamanos de monstruos ajustados.
-Aviso en pantalla para pulsar Cazar y empezar a pelear.
+Mu Survivor 0.1.5 - Arreglos grandes
+- Techos: ahora desaparecen en TODAS las casas, el bar y las torres al entrar.
+- Colisiones: ya no atraviesas árboles, cercas, pozos, estatuas, barriles, carretas, cañones ni muebles. Los monstruos también.
+- Monstruos: texturas corregidas (alas y cuerpos ya no salen rosa/verde).
+- Bastón y armas: sujetos por la empuñadura.
+- Poderes: el anillo/aura ahora es un aro brillante que se desvanece (sin disco naranja opaco).
+- Suelo: mezcla suave entre tipos de terreno, sin bloques.
