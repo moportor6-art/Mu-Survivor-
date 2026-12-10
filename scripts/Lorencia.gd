@@ -1,0 +1,238 @@
+extends Node3D
+## Lorencia (Mu 0.99b) en 3D: terreno, ~2.900 objetos, jugador y monstruos de muestra.
+const DIR := "res://assets/lorencia/"
+const CH := "res://assets/chars/"
+const N := 256
+const BLOCK := 4 | 8
+var heights := PackedFloat32Array()
+var attr := PackedByteArray()
+var cam: Camera3D
+var player: Node3D
+var pos := Vector3(133, 0, -130)   # puerta de Lorencia (aprox.)
+var yaw := 0.0
+var speed := 5.0
+var zoom := 9.0
+var joy_id := -1
+var joy_base := Vector2.ZERO
+var joy_vec := Vector2.ZERO
+var lbl: Label
+var mesh_cache := {}
+var monsters: Array = []
+var frames := 0
+
+func _ready() -> void:
+	if OS.has_environment("L2_POS"):
+		var p := OS.get_environment("L2_POS").split(",")
+		pos = Vector3(float(p[0]), 0, float(p[1]))
+	if OS.has_environment("L2_ZOOM"):
+		zoom = float(OS.get_environment("L2_ZOOM"))
+	_env()
+	_terrain()
+	_objects()
+	_player()
+	_monsters()
+	_hud()
+	pos.y = _h(pos.x, -pos.z)
+
+func _env() -> void:
+	var we := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color(0.42, 0.55, 0.75)
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.85, 0.85, 0.9)
+	e.ambient_light_energy = 1.0
+	e.fog_enabled = true
+	e.fog_light_color = Color(0.5, 0.62, 0.8)
+	e.fog_density = 0.006
+	we.environment = e
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, 30, 0)
+	sun.light_energy = 0.6
+	add_child(sun)
+	cam = Camera3D.new()
+	cam.fov = 40.0
+	cam.far = 220.0
+	add_child(cam)
+	cam.make_current()
+
+func _h(x: float, y: float) -> float:
+	var ix := clampi(int(x), 0, N - 2)
+	var iy := clampi(int(y), 0, N - 2)
+	var fx := clampf(x - ix, 0.0, 1.0)
+	var fy := clampf(y - iy, 0.0, 1.0)
+	var a := heights[iy * N + ix]
+	var b := heights[iy * N + ix + 1]
+	var c := heights[(iy + 1) * N + ix]
+	var d := heights[(iy + 1) * N + ix + 1]
+	return lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fy)
+
+func _blocked(x: float, y: float) -> bool:
+	var ix := int(x)
+	var iy := int(y)
+	if ix < 0 or iy < 0 or ix >= N or iy >= N:
+		return true
+	return (attr[iy * N + ix] & BLOCK) != 0
+
+func _terrain() -> void:
+	heights = FileAccess.get_file_as_bytes(DIR + "height.f32").to_float32_array()
+	attr = FileAccess.get_file_as_bytes(DIR + "attr.u8")
+	var tex: Texture2D = load(DIR + "ground.jpg")
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var C := 32
+	for cy in range(0, N, C):
+		for cx in range(0, N, C):
+			var verts := PackedVector3Array()
+			var uvs := PackedVector2Array()
+			var idx := PackedInt32Array()
+			var w := mini(C, N - 1 - cx) + 1
+			var hh := mini(C, N - 1 - cy) + 1
+			for y in range(hh):
+				for x in range(w):
+					var gx := cx + x
+					var gy := cy + y
+					verts.append(Vector3(gx, heights[gy * N + gx], -gy))
+					uvs.append(Vector2(gx / float(N), 1.0 - gy / float(N)))
+			for y in range(hh - 1):
+				for x in range(w - 1):
+					var i := y * w + x
+					idx.append_array([i, i + w, i + 1, i + 1, i + w, i + w + 1])
+			var arr := []
+			arr.resize(Mesh.ARRAY_MAX)
+			arr[Mesh.ARRAY_VERTEX] = verts
+			arr[Mesh.ARRAY_TEX_UV] = uvs
+			arr[Mesh.ARRAY_INDEX] = idx
+			var m := ArrayMesh.new()
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			m.surface_set_material(0, mat)
+			var mi := MeshInstance3D.new()
+			mi.mesh = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+
+func _get_mesh(path: String) -> Mesh:
+	if mesh_cache.has(path):
+		return mesh_cache[path]
+	var m: Mesh = null
+	if ResourceLoader.exists(path):
+		var inst: Node = load(path).instantiate()
+		var mi := _find_mesh(inst)
+		if mi:
+			m = mi.mesh
+		inst.free()
+	mesh_cache[path] = m
+	return m
+
+func _find_mesh(n: Node) -> MeshInstance3D:
+	if n is MeshInstance3D:
+		return n
+	for c in n.get_children():
+		var r := _find_mesh(c)
+		if r:
+			return r
+	return null
+
+func _objects() -> void:
+	var lay = JSON.parse_string(FileAccess.get_file_as_string(DIR + "layout.json"))
+	var groups := {}
+	for o in lay["objects"]:
+		var k := "%s|%d|%d" % [o[0], int(o[1] / 32.0), int(o[3] / 32.0)]
+		if not groups.has(k):
+			groups[k] = []
+		groups[k].append(o)
+	for k in groups:
+		var items: Array = groups[k]
+		var m := _get_mesh(DIR + "mesh/" + String(items[0][0]) + ".gltf")
+		if m == null:
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = m
+		mm.instance_count = items.size()
+		for i in range(items.size()):
+			var o: Array = items[i]
+			var r: Array = o[4]
+			var b := Basis(Vector3(r[0], r[3], r[6]), Vector3(r[1], r[4], r[7]), Vector3(r[2], r[5], r[8])).scaled(Vector3.ONE * float(o[5]))
+			mm.set_instance_transform(i, Transform3D(b, Vector3(o[1], o[2], o[3])))
+		var inst := MultiMeshInstance3D.new()
+		inst.multimesh = mm
+		inst.visibility_range_end = 110.0
+		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(inst)
+
+func _player() -> void:
+	player = Node3D.new()
+	add_child(player)
+	var m := _get_mesh(CH + "mesh/class01.gltf")
+	if m:
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		player.add_child(mi)
+
+func _monsters() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in range(24):
+		var id := 1 + (i % 12)
+		var m := _get_mesh(CH + "mesh/monster%02d.gltf" % id)
+		if m == null:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		var x := pos.x + rng.randf_range(-30, 30)
+		var z := pos.z + rng.randf_range(-30, 30)
+		mi.position = Vector3(x, _h(x, -z), z)
+		mi.rotation.y = rng.randf() * TAU
+		add_child(mi)
+		monsters.append(mi)
+
+func _hud() -> void:
+	var cl := CanvasLayer.new()
+	add_child(cl)
+	lbl = Label.new()
+	lbl.position = Vector2(20, 12)
+	lbl.add_theme_font_size_override("font_size", 24)
+	lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+	lbl.add_theme_constant_override("outline_size", 6)
+	cl.add_child(lbl)
+
+func _input(ev: InputEvent) -> void:
+	if ev is InputEventScreenTouch:
+		if ev.pressed and joy_id == -1 and ev.position.x < get_viewport().get_visible_rect().size.x * 0.5:
+			joy_id = ev.index
+			joy_base = ev.position
+			joy_vec = Vector2.ZERO
+		elif not ev.pressed and ev.index == joy_id:
+			joy_id = -1
+			joy_vec = Vector2.ZERO
+	elif ev is InputEventScreenDrag and ev.index == joy_id:
+		joy_vec = ((ev.position - joy_base) / 90.0).limit_length(1.0)
+
+func _process(dt: float) -> void:
+	var v := joy_vec
+	var k := Vector2(Input.get_axis("ui_left", "ui_right"), Input.get_axis("ui_up", "ui_down"))
+	if k != Vector2.ZERO:
+		v = k
+	if v.length() > 0.15:
+		var step := Vector3(v.x, 0, v.y).normalized() * speed * dt
+		for s in [step, Vector3(step.x, 0, 0), Vector3(0, 0, step.z)]:
+			var np: Vector3 = pos + s
+			if not _blocked(np.x, -np.z):
+				pos = np
+				break
+		yaw = lerp_angle(yaw, atan2(-v.x, -v.y), 0.25)
+	pos.y = _h(pos.x, -pos.z)
+	player.position = pos
+	player.rotation.y = yaw + PI
+	cam.position = pos + Vector3(0, zoom * 0.9, zoom * 0.65)
+	cam.look_at(pos + Vector3(0, 1.0, 0))
+	lbl.text = "Lorencia   FPS %d   dibujos %d" % [Engine.get_frames_per_second(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)]
+
+	frames += 1
+	if OS.has_environment("MU_SHOT") and frames == 40:
+		get_viewport().get_texture().get_image().save_png(OS.get_environment("MU_SHOT") + "/shot.png")
+		get_tree().quit()
